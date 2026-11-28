@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """Train one MOFENC linker encoder.
 
-This is the canonical command-line entry point for the MOFENC linker model.
+This is the canonical command-line entry point for the hierMOF linker model.
 The implementation lives in ``MOFENC.train``. Use
-``run_mofenc_experiments.py`` to prepare and train the three standard data
-combinations and compare their latent spaces.
+``python -m MOFENC.prepare_corpus`` to combine source linker catalogs.
 """
 
 from __future__ import annotations

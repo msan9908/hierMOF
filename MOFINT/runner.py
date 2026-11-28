@@ -260,8 +260,10 @@ def _resolve_dataset_settings(cfg, args, model_dir):
                 raise ValueError("A subsampled model requires its recorded split_manifest.json")
         settings.update(split_file=str(split_path), train_fraction=1.0, train_size=None)
         if cfg.get("cv_refit"):
-            settings.update(cv_refit_selection=cfg["cv_refit"]["selection_file"],
-                            cv_refit_stage=cfg["cv_refit"]["stage"])
+            raise ValueError(
+                "This standalone release does not load private cross-validation workflows. "
+                "Use a standard training snapshot with its saved preprocessing and split."
+            )
     else:
         if cfg.get("benchmark"):
             raise FileNotFoundError(

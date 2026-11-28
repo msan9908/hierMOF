@@ -14,7 +14,6 @@ from rdkit import Chem
 from rdkit.Chem import rdchem
 
 from Encoder.HierAE import BatchPadding, validate_batch_padding
-from Encoder.visualize_entry import visualize_entry
 
 BOND_TYPE_TO_ID = {
     rdchem.BondType.SINGLE: 1,
@@ -790,6 +789,7 @@ class SmilesDataset:
                     ) from exc
 
                 if i < debug_visualizations:
+                    from Encoder.visualize_entry import visualize_entry
                     png = visualize_entry(entry)
                     output = Path("partition_visualizations") / f"debug_mol_{i}.png"
                     output.parent.mkdir(parents=True, exist_ok=True)

@@ -2616,6 +2616,15 @@ def validate_strict_hierarchy_examples(dataset):
     return valid_examples
 
 
+def _reject_research_workflows(**options):
+    enabled = [name for name, value in options.items() if value]
+    if enabled:
+        raise ValueError(
+            "This standalone release supports standard training, resume and saved-model "
+            "inference, not optional research-only workflows: " + ", ".join(enabled)
+        )
+
+
 def initialize_training(
     dataset_path,
     save_dir,
@@ -2675,19 +2684,17 @@ def initialize_training(
     cv_refit_selection=None,
     cv_refit_stage="main",
 ):
+    _reject_research_workflows(
+        init_from_model=init_from_model, feature_normalizer_dir=feature_normalizer_dir,
+        classifier_only=classifier_only, head_only_epochs=head_only_epochs,
+        transfer_remove_normalization=transfer_remove_normalization,
+        transfer_calibrate_batchnorm=transfer_calibrate_batchnorm,
+        transfer_reset_batchnorm=transfer_reset_batchnorm,
+        transfer_reset_readout=transfer_reset_readout,
+        calibrate_temperature=calibrate_temperature, cv_refit_selection=cv_refit_selection,
+    )
     validate_training_restart_request(save_dir, resume=resume)
     cv_refit = None
-    if cv_refit_selection is not None:
-        from mofmod_experiments.ws24_cv import load_refit_selection
-        cv_refit = load_refit_selection(cv_refit_selection, cv_refit_stage, split_file=split_file,
-                                       budget=None if saved_preprocessing_dir is not None else epochs)
-        declared_model = json.loads(Path(cv_refit_selection).read_text()).get("model", "hier_alignn")
-        if (split_file is None or task_type != "classification"
-                or model_name not in ("hier_alignn", "hier_cgcnn_full_3body") or declared_model != model_name
-                or (model_config or {}).get("normalization") != "batch" or early_stopping_patience
-                or seed != cv_refit["outer_seed"] or calibrate_temperature
-                or (saved_preprocessing_dir is None and bool(classifier_only) != (cv_refit_stage == "refinement"))):
-            raise ValueError("CV refits require the matching backbone and declared corrected-BN protocol")
     saved_preprocessing = None
     if saved_preprocessing_dir is not None:
         if feature_normalizer_dir is not None:
@@ -3039,16 +3046,10 @@ def initialize_training(
             (train_dataset, val_dataset, test_dataset), saved_preprocessing_dir,
         )
         print("Restored token latent scaling from:", saved_preprocessing_dir)
-    elif feature_normalizer_dir is None:
+    else:
         normalized_features = normalize_feature_dataset(
             train_dataset, val_dataset, test_dataset,
             normalization_scheme=feature_normalization, return_info=True,
-        )
-    else:
-        from MOFMOD.transfer import apply_source_scaling
-
-        normalized_features = apply_source_scaling(
-            (train_dataset, val_dataset, test_dataset), feature_normalizer_dir,
         )
 
     (
@@ -3126,53 +3127,6 @@ def initialize_training(
         state = state.replace(label_smoothing=label_smoothing)
 
     transfer_report = None
-    if classifier_only:
-        from MOFMOD.transfer import validate_classifier_refinement
-
-        source_config = validate_classifier_refinement(
-            init_from_model, model_name, model_config, type(model), target_key,
-            class_info, split_digests, feature_normalizer_dir,
-        )
-        state = load_best_model_state(state, init_from_model)
-        state = state.replace(opt_state=state.tx.init(state.params), step=0,
-                              head_only=True, freeze_features=True)
-        transfer_report = {
-            "source_dir": str(Path(init_from_model).resolve()),
-            "source_target": source_config["target_key"],
-            "checkpoint_sha256": hashlib.sha256(
-                (Path(init_from_model) / "best_model_state.msgpack").read_bytes()).hexdigest(),
-            "trainable_modules": ["fc_out"], "optimizer": "fresh",
-            "backbone_frozen": True, "batchnorm_moments": "restored_and_frozen",
-            "scaler": "restored_without_refitting", "output_layer": "retained",
-        }
-    elif init_from_model is not None:
-        from MOFMOD.transfer import initialize_parameters, initialize_batch_statistics
-
-        params, transfer_report = initialize_parameters(
-            state.params, init_from_model, model_name, model_config, type(model),
-            remove_normalization=transfer_remove_normalization,
-            calibrate_batch_norm=transfer_calibrate_batchnorm,
-            reset_readout=transfer_reset_readout,
-        )
-        state = state.replace(params=params, opt_state=state.tx.init(params), step=0)
-        if state.batch_stats is not None and not transfer_calibrate_batchnorm:
-            state = state.replace(batch_stats=initialize_batch_statistics(
-                state.batch_stats, init_from_model, reset=transfer_reset_batchnorm,
-            ))
-        if transfer_calibrate_batchnorm or transfer_reset_batchnorm:
-            state, calibration = calibrate_batch_statistics(
-                state, train_dataset, batch_size, max_tokens,
-                max_atoms=loader_max_atoms, include_atoms=include_atoms, seed=seed,
-            )
-            transfer_report["batchnorm_calibration"] = calibration
-            if transfer_reset_batchnorm:
-                transfer_report["batchnorm_initialization"] = "reset moments, then target-training calibration"
-        if head_only_epochs:
-            transfer_report.update(initial_head_only_epochs=head_only_epochs,
-                                   initially_trainable_modules=["fc_out"],
-                                   all_loaded_parameters_trainable=False,
-                                   all_loaded_parameters_trainable_after_warmup=True)
-        print("Parameter-only transfer:", json.dumps(transfer_report, indent=2))
 
     os.makedirs(save_dir, exist_ok=True)
 
@@ -3396,21 +3350,13 @@ def train_model(
     cv_refit_selection=None,
     cv_refit_stage="main",
 ):
+    _reject_research_workflows(
+        classifier_only=classifier_only, head_only_epochs=head_only_epochs,
+        calibrate_temperature=calibrate_temperature, cv_refit_selection=cv_refit_selection,
+    )
     controls = training_controls(selection_metric, early_stopping_patience,
                                  early_stopping_min_delta, head_only_epochs, classifier_only, checkpoint_tiebreak)
     cv_refit = None
-    if cv_refit_selection is not None:
-        from mofmod_experiments.ws24_cv import load_refit_selection
-        cv_refit = load_refit_selection(cv_refit_selection, cv_refit_stage, budget=epochs)
-        if (len(val_dataset) or early_stopping_patience or calibrate_temperature
-                or selection_metric != "macro_f1" or seed != cv_refit["outer_seed"]
-                or bool(classifier_only) != (cv_refit_stage == "refinement")):
-            raise ValueError("CV refits require no validation holdout, no early stopping and their saved seed")
-        expected = json.loads(Path(cv_refit_selection).read_text())["partitions"]
-        for name, examples in (("train", train_dataset), ("test", test_dataset)):
-            if [str(ex["qmof_id"]) for ex in examples] != expected[name]:
-                raise ValueError("Refit dataset membership differs from the CV contract")
-        controls["cv_refit"] = cv_refit
     if defer_test_evaluation:
         if calibrate_temperature:
             raise ValueError("Deferred outer-test evaluation cannot calibrate on test exports")
@@ -4013,8 +3959,6 @@ def train_model(
                 qmof_id=np.asarray([str(example["qmof_id"]) for example in val_dataset]),
                 classification_head=np.asarray(state.classification_head), partition=np.asarray("validation"),
                 checkpoint_sha256=np.asarray(checkpoint_digest))
-            from mofmod_experiments.calibration import calibrate_ws24_run
-            calibrate_ws24_run(save_dir)
         print("Saved classification predictions and confusion matrix.")
     else:
         y_true, y_pred = collect_predictions(

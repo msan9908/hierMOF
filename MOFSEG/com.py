@@ -1,31 +1,7 @@
-import os
-import json
-import gzip
-import warnings
-from typing import Dict, List, Optional, Any, Tuple
+from collections import deque
 
 import numpy as np
-import pandas as pd
-
-from pymatgen.core.structure import Structure
-from pymatgen.analysis.molecule_structure_comparator import CovalentRadius
-from pymatgen.io.ase import AseAtomsAdaptor
-
 from ase import Atoms
-from ase.io import write
-
-from rdkit import Chem
-from dataclasses import dataclass, asdict
-import re
-from collections import defaultdict, deque
-from rdkit.Chem.MolStandardize import rdMolStandardize
-from rdkit import Chem
-from rdkit.Chem import rdDetermineBonds
-
-import concurrent.futures
-import time
-
-from MOFSEG.connectivity import get_cov_like_radius
 
 def _unwrapped_fragment_positions(
     atoms,

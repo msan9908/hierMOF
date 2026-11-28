@@ -50,7 +50,7 @@ def parse_args(argv=None) -> argparse.Namespace:
     parser.add_argument(
         "--qmof-data",
         type=Path,
-        default=Path("../Data_qmof/processed_linker_map.json"),
+        default=Path("Data_QMOF/processed_linker_map.json"),
     )
     parser.add_argument(
         "--ws24-data",

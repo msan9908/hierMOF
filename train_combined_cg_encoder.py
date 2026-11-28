@@ -2,8 +2,15 @@
 """Compatibility entry point for ``python -m MOFENC.prepare_corpus``."""
 
 import sys
+import warnings
 
 from MOFENC import prepare_corpus
+
+warnings.warn(
+    "train_combined_cg_encoder.py is deprecated. Use python -m MOFENC.prepare_corpus.",
+    FutureWarning,
+    stacklevel=2,
+)
 
 
 if __name__ == "__main__":

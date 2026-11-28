@@ -1,23 +1,12 @@
-import os
-import json
-import gzip
-import warnings
-from typing import Dict, List, Optional, Any, Tuple
+from typing import Dict, List, Optional
 
 import numpy as np
-import pandas as pd
 
 from pymatgen.core.structure import Structure
 from pymatgen.core.periodic_table import Element
 from pymatgen.analysis.molecule_structure_comparator import CovalentRadius
 
-from ase import Atoms
-import re
 from collections import defaultdict, deque
-
-import concurrent.futures
-import time
-import multiprocessing as mp
 
 
 def get_cov_like_radius(sym: str) -> float:

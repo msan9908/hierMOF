@@ -7,11 +7,33 @@ import sys
 
 import pytest
 
-import train_combined_cg_encoder as combined
+from MOFENC import prepare_corpus as combined
 from MOFENC.train import parse_args as parse_mofenc_args
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_deprecated_combined_entrypoint_forwards_without_changing_behavior():
+    with pytest.warns(FutureWarning, match="deprecated"):
+        legacy = import_module("train_combined_cg_encoder")
+    assert legacy is combined
+
+
+def test_preparation_does_not_import_training_or_optional_test_packages():
+    code = """
+import sys
+class RejectTrainingImports:
+    def find_spec(self, fullname, path=None, target=None):
+        if fullname.split('.')[0] in {'jax', 'flax', 'pytest', 'Encoder', 'mofmod_experiments'}:
+            raise AssertionError(f'Unexpected preparation dependency: {fullname}')
+sys.meta_path.insert(0, RejectTrainingImports())
+from MOFENC.prepare_corpus import parse_args
+assert parse_args(['--prepare-only']).prepare_only
+"""
+    result = subprocess.run([sys.executable, "-c", code], cwd=REPO_ROOT,
+                            capture_output=True, text=True)
+    assert result.returncode == 0, result.stdout + result.stderr
 
 
 @pytest.fixture
@@ -84,9 +106,7 @@ def test_combined_dispatches_to_current_mofenc(tmp_path, combined_inputs, monkey
         combined.main(combined_inputs)
 
 
-def test_mofenc_reconstruction_metrics_use_batched_bond_head(
-    combined_inputs, monkeypatch,
-):
+def test_mofenc_reconstruction_metrics_use_batched_bond_head(combined_inputs, monkeypatch):
     import jax
     import jax.numpy as jnp
     import numpy as np
@@ -94,11 +114,12 @@ def test_mofenc_reconstruction_metrics_use_batched_bond_head(
     from MOFENC.mol_builder import MolBuilder
 
     hierarchy = import_module("MOFENC.HierAE")
-    monkeypatch.setattr(hierarchy, "MAX_STEPS", 1)
     entries = json.loads(Path(combined_inputs[1]).read_text())[:2]
     vocab = {"<PAD>": 0, "alcohol": 1, "alkyl": 2}
     builder = MolBuilder(vocab)
-    samples = [hierarchy.build_batch(builder.build(entry)) for entry in entries]
+    molecules = [builder.build(entry) for entry in entries]
+    monkeypatch.setattr(hierarchy, "MAX_STEPS", max(molecule.T for molecule in molecules))
+    samples = [hierarchy.build_batch(molecule) for molecule in molecules]
     batch = {key: jnp.asarray(np.stack([sample[key] for sample in samples]))
              for key in samples[0]}
     model = hierarchy.HierAE(
