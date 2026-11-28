@@ -1,3 +1,4 @@
+import argparse
 import json
 import os
 from pathlib import Path
@@ -282,17 +283,44 @@ def label_qmof_dataset(
     return frames, processed_linkers, processed_nodes
 
 
-if __name__ == "__main__":
+def _positive_int(value):
+    number = int(value)
+    if number <= 0:
+        raise argparse.ArgumentTypeError("must be a positive integer")
+    return number
 
-    dataset_dir = "../QMOF_v14/qmof_database"
 
-    frames, processed_linkers, processed_nodes = label_qmof_dataset(
-        dataset_dir=dataset_dir,
-        max_mofs=None,
-        out_extxyz="qmof_labeled_graph_fg.extxyz",
-        save_dir="Data_QMOF_v14_new3",
-        n_workers=10,
-        max_node_size=50,
-        bond_buffer=1.3,
-        use_relaxed=True,
+def parse_args(argv=None):
+    parser = argparse.ArgumentParser(
+        description="Segment QMOF CIFs into node, linker and motif catalogs.",
     )
+    parser.add_argument("--dataset-dir", type=Path, required=True,
+                        help="QMOF root containing relaxed_structures/ and optional qmof.csv")
+    parser.add_argument("--save-dir", type=Path, default=Path("Data_QMOF"))
+    parser.add_argument("--n-workers", type=_positive_int, default=6)
+    parser.add_argument("--max-mofs", type=_positive_int, default=None)
+    parser.add_argument("--out-extxyz", default="qmof_labeled_graph_fg.extxyz")
+    parser.add_argument("--max-node-size", type=_positive_int, default=12)
+    parser.add_argument("--bond-buffer", type=float, default=1.3)
+    parser.add_argument("--unrelaxed", action="store_true",
+                        help="Read unrelaxed_structures/ instead of relaxed_structures/")
+    return parser.parse_args(argv)
+
+
+def main(argv=None):
+    args = parse_args(argv)
+    label_qmof_dataset(
+        dataset_dir=str(args.dataset_dir),
+        max_mofs=args.max_mofs,
+        out_extxyz=args.out_extxyz,
+        save_dir=str(args.save_dir),
+        n_workers=args.n_workers,
+        max_node_size=args.max_node_size,
+        bond_buffer=args.bond_buffer,
+        use_relaxed=not args.unrelaxed,
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

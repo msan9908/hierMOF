@@ -30,7 +30,8 @@ The published environment targets NVIDIA GPUs with CUDA 12. Input datasets and p
 Label QMOF structures and extract nodes, linkers, and motifs:
 
 ```bash
-python -c "from label_qmof import label_qmof_dataset; label_qmof_dataset('/path/to/qmof_database', save_dir='Data_QMOF', n_workers=1)"
+python label_qmof.py --dataset-dir /path/to/qmof_database \
+  --save-dir Data_QMOF --n-workers 1
 ```
 
 Input: `relaxed_structures/*.cif` and, for supervised property prediction, `qmof.csv` containing the target labels. The CSV is optional only for segmentation without property labels. Output: labeled `.extxyz`, `processed_linker_map.json`, `processed_node_topologies.json`, and functional-group metadata. See `label_hmof.py` and `label_ws24_dataset.py` for other datasets.
