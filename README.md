@@ -2,8 +2,6 @@
 
 Code for **Chemical Substructure Representations for Hierarchical Learning in Metal-Organic Frameworks**.
 
-Figure 1 summarizes the workflow: **hierMOF-seg -> hierMOF-enc -> hierMOF**, followed by **hierMOF-int** for interpretation.
-
 The repository directories correspond to the components described in the paper:
 
 | Paper component | Code location |
